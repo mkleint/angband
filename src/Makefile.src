@@ -148,6 +148,8 @@ STATSMAINFILES = \
 
 SPOILMAINFILES = main-spoil.o
 
+HEADLESSMAINFILES = main-headless.o
+
 # Remember all optional intermediates so "make clean" will get all of them
 # even if the configuration has changed since a build was done.
 ALLMAINFILES = \
@@ -160,7 +162,8 @@ ALLMAINFILES = \
 	$(WINMAINFILES) \
 	$(X11MAINFILES) \
 	$(STATSMAINFILES) \
-	$(SPOILMAINFILES)
+	$(SPOILMAINFILES) \
+	$(HEADLESSMAINFILES)
 
 ANGFILES0 = \
 	cave.o \
@@ -289,6 +292,7 @@ ANGFILES0 = \
 	ui-prefs.o \
 	ui-score.o \
 	ui-signals.o \
+	ui-snapshot.o \
 	ui-spell.o \
 	ui-spoil.o \
 	ui-store.o \
@@ -353,6 +357,7 @@ ANGFILES0 = \
 	borg/borg-think-dungeon.o \
 	borg/borg-think-store.o \
 	borg/borg-think.o \
+	borg/borg-trace.o \
 	borg/borg-trait-swap.o \
 	borg/borg-trait.o \
 	borg/borg-update.o \

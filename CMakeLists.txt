@@ -20,6 +20,7 @@ endif()
 option(SUPPORT_SPOIL_FRONTEND "Support for spoiler front end." ${SPOIL_DEFAULT})
 option(SUPPORT_STATS_FRONTEND "Support for statistics front end; requires sqlite3 development library." OFF)
 option(SUPPORT_TEST_FRONTEND "Support for test front end." OFF)
+option(SUPPORT_HEADLESS_FRONTEND "Support for headless automation front end (Borg data collection, agents)." OFF)
 option(SUPPORT_WINDOWS_FRONTEND "Support for windows front end." OFF)
 option(SUPPORT_XP_COMPAT "With the windows front end, use the classic open file dialog so that Windows XP is supported." OFF)
 option(SUPPORT_BUNDLED_PNG "Use bundled Windows PNG+Zlib (32-bit x86 only)" OFF)
@@ -294,6 +295,7 @@ add_library(OurCoreLib OBJECT
         src/ui-prefs.c
         src/ui-score.c
         src/ui-signals.c
+        src/ui-snapshot.c
         src/ui-spell.c
         src/ui-spoil.c
         src/ui-store.c
@@ -371,6 +373,7 @@ add_library(OurCoreLib OBJECT
         src/borg/borg-think-dungeon.c
         src/borg/borg-think-store.c
         src/borg/borg-think.c
+        src/borg/borg-trace.c
         src/borg/borg-trait-swap.c
         src/borg/borg-trait.c
         src/borg/borg-update.c
@@ -431,6 +434,7 @@ add_executable(OurExecutable
         $<$<BOOL:${SUPPORT_STATS_FRONTEND}>:src/main-stats.c>
         $<$<BOOL:${SUPPORT_STATS_FRONTEND}>:src/stats/db.c>
         $<$<BOOL:${SUPPORT_TEST_FRONTEND}>:src/main-test.c>
+        $<$<BOOL:${SUPPORT_HEADLESS_FRONTEND}>:src/main-headless.c>
         $<$<NOT:$<BOOL:${SUPPORT_WINDOWS_FRONTEND}>>:src/main.c>
 )
 
@@ -516,6 +520,10 @@ endif()
 if(SUPPORT_TEST_FRONTEND)
     include(src/cmake/macros/TEST_Frontend.cmake)
     configure_test_frontend(OurExecutable)
+endif()
+
+if(SUPPORT_HEADLESS_FRONTEND)
+    target_compile_definitions(OurExecutable PRIVATE -D USE_HEADLESS)
 endif()
 
 if(SUPPORT_COVERAGE)

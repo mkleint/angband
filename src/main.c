@@ -88,6 +88,10 @@ static const struct module modules[] =
 	{ "stats", help_stats, init_stats, false, true },
 #endif /* USE_STATS */
 
+#ifdef USE_HEADLESS
+	{ "headless", help_headless, init_headless, true, true },
+#endif /* USE_HEADLESS */
+
 #ifdef USE_SPOIL
 	{ "spoil", help_spoil, init_spoil, false, true },
 #endif

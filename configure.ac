@@ -258,6 +258,10 @@ AC_ARG_ENABLE(test,
 	[AS_HELP_STRING([--enable-test], [enable test frontend (default: disabled)])],
 	[enable_test=$enableval],
 	[enable_test=no])
+AC_ARG_ENABLE(headless,
+	[AS_HELP_STRING([--enable-headless], [enable headless automation frontend (default: disabled)])],
+	[enable_headless=$enableval],
+	[enable_headless=no])
 AC_ARG_ENABLE(stats,
 	[AS_HELP_STRING([--enable-stats], [enable stats frontend (default: disabled)])],
 	[enable_stats=$enableval],
@@ -391,6 +395,11 @@ dnl Test checking
 AS_IF([test "$enable_test" = "yes"],
 	[AC_DEFINE(USE_TEST, 1, [Define to 1 to build the test frontend])
 	MAINFILES="${MAINFILES} \$(TESTMAINFILES)"])
+
+dnl Headless checking
+AS_IF([test "$enable_headless" = "yes"],
+	[AC_DEFINE(USE_HEADLESS, 1, [Define to 1 to build the headless frontend])
+	MAINFILES="${MAINFILES} \$(HEADLESSMAINFILES)"])
 
 dnl Stats checking
 LDFLAGS_SAVE="$LDFLAGS"
@@ -564,6 +573,10 @@ AS_IF([test "$enable_win" = "yes"],
 AS_IF([test "$enable_test" = "yes"],
 	[echo "- Test                                    Yes"],
 	[echo "- Test                                    No"])
+
+AS_IF([test "$enable_headless" = "yes"],
+	[echo "- Headless                                Yes"],
+	[echo "- Headless                                No"])
 
 AS_IF([test "$enable_stats" = "yes"],
 	[echo "- Stats                                   Yes"],

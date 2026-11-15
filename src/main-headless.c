@@ -1,0 +1,313 @@
+/**
+ * \file main-headless.c
+ * \brief Headless front end for automated play (Borg data collection or an
+ * external agent driving the game over pipes)
+ *
+ * Modes (sub-options after "--"):
+ *   -borg     Create a character, start the Borg and keep it playing; on
+ *             death the Borg rolls a new character.  Nothing is written to
+ *             stdout.  Combine with BORG_TRACE to record demonstrations.
+ *             Exits with an error if game time stops passing, so a
+ *             supervisor can restart it.
+ *   (default) Agent mode.  Every time the game waits for input, a frame is
+ *             written to stdout and one command line is read from stdin.
+ *   -fixed    Create the default character (Human Warrior) instead of a
+ *             random one.
+ *
+ * Agent frame (native little-endian):
+ *   char magic[4] = "AFRM", uint32 seq, snapshot (see ui-snapshot.h)
+ * Agent commands (one per line):
+ *   key <code> [<code> ...]   push keycodes (decimal)
+ *   text <string>             push the characters of <string>
+ *   quit                      exit without saving
+ *
+ * Nothing is drawn and timing delays are skipped, so the game runs as fast
+ * as the CPU allows.
+ *
+ * This work is free software; you can redistribute it and/or modify it
+ * under the terms of either:
+ *
+ * a) the GNU General Public License as published by the Free Software
+ *    Foundation, version 2, or
+ *
+ * b) the "Angband licence":
+ *    This software may be copied and distributed for educational, research,
+ *    and not for profit purposes provided that this copyright and statement
+ *    are included in all such copies.  Other copyrights may also apply.
+ */
+
+#include "angband.h"
+#include "game-world.h"
+#include "main.h"
+#include "option.h"
+#include "ui-snapshot.h"
+#include "ui-term.h"
+
+#ifdef USE_HEADLESS
+
+enum headless_phase {
+	PHASE_BIRTH,
+	PHASE_START_BORG,
+	PHASE_BORG,
+	PHASE_AGENT
+};
+
+/* Give up if the screen-driven setup makes no progress for this many waits */
+#define MAX_SETUP_WAITS 500
+/* Give up if the Borg stops this many times */
+#define MAX_BORG_RESTARTS 1000
+/*
+ * Exit if the Borg keeps acting without game time passing (e.g. stuck
+ * answering a prompt); the Borg polls for a user abort once per action.
+ */
+#define MAX_STALLED_POLLS 20000
+
+static enum headless_phase phase = PHASE_BIRTH;
+static bool borg_mode = false;
+static bool random_birth = true;
+static bool random_sent = false;
+static int setup_waits = 0;
+static int borg_restarts = 0;
+static uint32_t frame_seq = 0;
+static int32_t last_turn = -1;
+static int stalled_polls = 0;
+
+static term headless_term;
+
+/**
+ * True if any row of the main screen contains the given ASCII text.
+ */
+static bool screen_has(const char *needle)
+{
+	term *t = angband_term[0];
+	char row[SNAPSHOT_COLS + 1];
+	int x, y;
+
+	for (y = 0; y < t->hgt; y++) {
+		int w = MIN(t->wid, SNAPSHOT_COLS);
+
+		for (x = 0; x < w; x++) {
+			wchar_t c = t->scr->c[y][x];
+			row[x] = (c > 0 && c < 128) ? (char)c : '?';
+		}
+		row[w] = '\0';
+		if (strstr(row, needle)) return true;
+	}
+	return false;
+}
+
+static void push(keycode_t k)
+{
+	Term_keypress(k, 0);
+}
+
+static void setup_failed(const char *what)
+{
+	int y;
+	term *t = angband_term[0];
+
+	fprintf(stderr, "headless: %s; screen was:\n", what);
+	for (y = 0; y < t->hgt; y++) {
+		int x;
+
+		for (x = 0; x < t->wid; x++) {
+			wchar_t c = t->scr->c[y][x];
+			fputc((c > 0 && c < 128) ? (char)c : '?', stderr);
+		}
+		fputc('\n', stderr);
+	}
+	quit("headless setup failed");
+}
+
+/**
+ * Answer the birth screens until the character is in the dungeon.
+ */
+static void drive_birth(void)
+{
+	if (++setup_waits > MAX_SETUP_WAITS)
+		setup_failed("character creation did not finish");
+
+	if (screen_has("Accept character history")) {
+		push('y');
+	} else if (screen_has("Enter a name")) {
+		push(KC_ENTER);
+	} else if (screen_has("select your character traits")) {
+		if (random_birth && !random_sent) {
+			random_sent = true;
+			push('@');
+		} else {
+			push(KC_ENTER);
+		}
+	} else if (screen_has("-more-") || screen_has("Press any key")
+			|| screen_has("any other key to continue")) {
+		push(' ');
+	} else {
+		push(KC_ENTER);
+	}
+}
+
+/**
+ * Open the Borg command prompt and start the Borg.
+ */
+static void drive_borg_start(void)
+{
+	if (++setup_waits > MAX_SETUP_WAITS)
+		setup_failed("could not start the Borg");
+
+	if (screen_has("Borg command")) {
+		push('z');
+		phase = PHASE_BORG;
+	} else if (screen_has("use the borg commands?")) {
+		push('y');
+	} else if (screen_has("-more-")) {
+		push(' ');
+	} else {
+		push(ESCAPE);
+		push(KTRL('Z'));
+	}
+}
+
+/**
+ * Write one observation frame and apply one command from stdin.
+ */
+static void drive_agent(void)
+{
+	struct ui_snapshot snap;
+	char line[4096];
+	char *rest;
+
+	ui_snapshot_take(&snap);
+	fwrite("AFRM", 1, 4, stdout);
+	fwrite(&frame_seq, 4, 1, stdout);
+	ui_snapshot_write(stdout, &snap);
+	fflush(stdout);
+	frame_seq++;
+
+	if (!fgets(line, sizeof(line), stdin)) quit(NULL);
+	line[strcspn(line, "\r\n")] = '\0';
+
+	if (prefix(line, "key ")) {
+		char *tok = strtok(line + 4, " ");
+
+		while (tok) {
+			long code = strtol(tok, NULL, 10);
+
+			if (code > 0) push((keycode_t)code);
+			tok = strtok(NULL, " ");
+		}
+	} else if (prefix(line, "text ")) {
+		for (rest = line + 5; *rest; rest++)
+			push((keycode_t)(unsigned char)*rest);
+	} else if (streq(line, "quit")) {
+		quit(NULL);
+	} else {
+		fprintf(stderr, "headless: unknown command '%s'\n", line);
+	}
+}
+
+static errr headless_event(bool wait)
+{
+	/* Polls (e.g. the Borg checking for a user abort) never get input */
+	if (!wait) {
+		if (phase == PHASE_BORG) {
+			if (turn != last_turn) {
+				last_turn = turn;
+				stalled_polls = 0;
+			} else if (++stalled_polls > MAX_STALLED_POLLS) {
+				quit("headless: game time stopped advancing; the Borg is stuck");
+			}
+		}
+		return 0;
+	}
+
+	switch (phase) {
+		case PHASE_BIRTH:
+			if (character_dungeon) {
+				phase = borg_mode ? PHASE_START_BORG : PHASE_AGENT;
+				setup_waits = 0;
+				return headless_event(wait);
+			}
+			drive_birth();
+			break;
+		case PHASE_START_BORG:
+			drive_borg_start();
+			break;
+		case PHASE_BORG:
+			/* The Borg stopped and the game wants input; restart it */
+			if (++borg_restarts > MAX_BORG_RESTARTS)
+				quit("headless: the Borg stopped too often");
+			fprintf(stderr, "headless: restarting the Borg (%d)\n",
+				borg_restarts);
+			phase = PHASE_START_BORG;
+			setup_waits = 0;
+			drive_borg_start();
+			break;
+		case PHASE_AGENT:
+			drive_agent();
+			break;
+	}
+	return 0;
+}
+
+static errr term_xtra_headless(int n, int v)
+{
+	switch (n) {
+		case TERM_XTRA_EVENT: return headless_event(v != 0);
+		case TERM_XTRA_DELAY: return 0;
+		default: return 0;
+	}
+}
+
+static errr term_curs_headless(int x, int y)
+{
+	return 0;
+}
+
+static errr term_wipe_headless(int x, int y, int n)
+{
+	return 0;
+}
+
+static errr term_text_headless(int x, int y, int n, int a, const wchar_t *s)
+{
+	return 0;
+}
+
+const char help_headless[] =
+	"Headless automation, subopts -borg (Borg plays forever), -fixed (default character)";
+
+errr init_headless(int argc, char *argv[])
+{
+	int i;
+
+	for (i = 1; i < argc; i++) {
+		if (streq(argv[i], "-borg")) {
+			borg_mode = true;
+			continue;
+		}
+		if (streq(argv[i], "-fixed")) {
+			random_birth = false;
+			continue;
+		}
+		fprintf(stderr, "init-headless: bad argument '%s'\n", argv[i]);
+	}
+
+#ifndef ALLOW_BORG
+	if (borg_mode) quit("headless: this build does not include the Borg");
+#endif
+
+	/* Continuous play: the Borg rolls a new character after death */
+	if (borg_mode) screensaver = true;
+
+	term_init(&headless_term, SNAPSHOT_COLS, SNAPSHOT_ROWS, 256);
+	headless_term.xtra_hook = term_xtra_headless;
+	headless_term.curs_hook = term_curs_headless;
+	headless_term.wipe_hook = term_wipe_headless;
+	headless_term.text_hook = term_text_headless;
+	Term_activate(&headless_term);
+	angband_term[0] = &headless_term;
+
+	return 0;
+}
+
+#endif /* USE_HEADLESS */

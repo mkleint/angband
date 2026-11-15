@@ -78,6 +78,12 @@ extern void borg_dump_recent_keys(int num);
 extern keycode_t borg_inkey(bool take);
 
 /*
+ * Look at queued keys and the queued direction without consuming them
+ */
+extern int       borg_peek_keys(keycode_t *keys, int max);
+extern keycode_t borg_peek_queued_direction(uint32_t *serial);
+
+/*
  * Clear all Borg keypress
  */
 extern void borg_flush(void);

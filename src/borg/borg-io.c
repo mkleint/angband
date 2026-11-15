@@ -304,6 +304,7 @@ static int16_t    borg_key_history_head;
  * requested.
  */
 static keycode_t borg_queued_direction = 0;
+static uint32_t  borg_queued_direction_serial = 0;
 
 /*
  * Add a keypress to the "queue" (fake event)
@@ -418,6 +419,34 @@ keycode_t borg_inkey(bool take)
 }
 
 /*
+ * Copy up to max queued keys, oldest first, without removing them
+ */
+int borg_peek_keys(keycode_t *keys, int max)
+{
+    int n = 0;
+    int i = borg_key_tail;
+
+    while (i != borg_key_head && n < max) {
+        keys[n++] = borg_key_queue[i++];
+        if (i == KEY_SIZE)
+            i = 0;
+    }
+
+    return n;
+}
+
+/*
+ * Look at the queued direction without consuming it; serial changes every
+ * time a direction is queued
+ */
+keycode_t borg_peek_queued_direction(uint32_t *serial)
+{
+    if (serial)
+        *serial = borg_queued_direction_serial;
+    return borg_queued_direction;
+}
+
+/*
  * Clear all Borg keypress
  */
 void borg_flush(void)
@@ -435,6 +464,7 @@ void borg_flush(void)
 void borg_queue_direction(keycode_t k)
 {
     borg_queued_direction = k;
+    borg_queued_direction_serial++;
     borg_confirm_target   = true;
 }
 

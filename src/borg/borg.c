@@ -30,6 +30,7 @@
 #include "borg-messages-react.h"
 #include "borg-reincarnate.h"
 #include "borg-think.h"
+#include "borg-trace.h"
 
  /*
   * All the information the borg knows about itself
@@ -360,8 +361,10 @@ static struct keypress generate_keypress(int flush_first)
     Rand_value = borg_rand_local;
 
     /* Think */
+    borg_trace_decision_begin();
     while (!borg_think()) /* loop */
         ;
+    borg_trace_decision_end();
 
     /* Update the status screen */
     borg_display_status();
