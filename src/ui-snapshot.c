@@ -21,32 +21,56 @@
 #include "ui-snapshot.h"
 #include "ui-term.h"
 
+const uint32_t ui_snapshot_panel_flags[SNAPSHOT_NPANELS] = {
+	PW_INVEN, PW_EQUIP, PW_MONLIST
+};
+
 /**
- * Capture the main term's requested contents and the player's status.
+ * Copy a term's requested contents; cells outside the term stay blank.
+ */
+static void copy_term(const term *t, uint16_t *chars, uint8_t *attrs)
+{
+	int x, y;
+
+	for (y = 0; y < SNAPSHOT_CELLS; y++) chars[y] = ' ';
+	if (!t || !t->scr) return;
+
+	for (y = 0; y < MIN(t->hgt, SNAPSHOT_ROWS); y++) {
+		for (x = 0; x < MIN(t->wid, SNAPSHOT_COLS); x++) {
+			wchar_t c = t->scr->c[y][x];
+			int i = y * SNAPSHOT_COLS + x;
+
+			chars[i] = (c < 0 || c > 0xFFFF) ? '?' : (uint16_t)c;
+			attrs[i] = (uint8_t)t->scr->a[y][x];
+		}
+	}
+}
+
+/**
+ * Capture the main term's and the panels' requested contents and the
+ * player's status.
  */
 void ui_snapshot_take(struct ui_snapshot *s)
 {
 	term *t = angband_term[0] ? angband_term[0] : Term;
-	int x, y;
+	int p, j;
 
 	memset(s, 0, sizeof(*s));
-	for (y = 0; y < SNAPSHOT_CELLS; y++) s->chars[y] = ' ';
-
+	copy_term(t, s->chars, s->attrs);
 	if (t && t->scr) {
-		int h = MIN(t->hgt, SNAPSHOT_ROWS);
-		int w = MIN(t->wid, SNAPSHOT_COLS);
-
-		for (y = 0; y < h; y++) {
-			for (x = 0; x < w; x++) {
-				wchar_t c = t->scr->c[y][x];
-				int i = y * SNAPSHOT_COLS + x;
-
-				s->chars[i] = (c < 0 || c > 0xFFFF) ? '?' : (uint16_t)c;
-				s->attrs[i] = (uint8_t)t->scr->a[y][x];
-			}
-		}
 		s->cursor_x = (uint16_t)t->scr->cx;
 		s->cursor_y = (uint16_t)t->scr->cy;
+	}
+
+	for (p = 0; p < SNAPSHOT_NPANELS; p++) {
+		term *sub = NULL;
+
+		for (j = 1; j < ANGBAND_TERM_MAX && !sub; j++) {
+			if (angband_term[j]
+					&& (window_flag[j] & ui_snapshot_panel_flags[p]))
+				sub = angband_term[j];
+		}
+		copy_term(sub, s->panel_chars[p], s->panel_attrs[p]);
 	}
 
 	if (player) {
@@ -79,5 +103,9 @@ bool ui_snapshot_write(FILE *fp, const struct ui_snapshot *s)
 		&& fwrite(&s->cursor_x, 2, 1, fp) == 1
 		&& fwrite(&s->cursor_y, 2, 1, fp) == 1
 		&& fwrite(s->chars, 2, SNAPSHOT_CELLS, fp) == SNAPSHOT_CELLS
-		&& fwrite(s->attrs, 1, SNAPSHOT_CELLS, fp) == SNAPSHOT_CELLS;
+		&& fwrite(s->attrs, 1, SNAPSHOT_CELLS, fp) == SNAPSHOT_CELLS
+		&& fwrite(s->panel_chars, 2, SNAPSHOT_NPANELS * SNAPSHOT_CELLS, fp)
+			== SNAPSHOT_NPANELS * SNAPSHOT_CELLS
+		&& fwrite(s->panel_attrs, 1, SNAPSHOT_NPANELS * SNAPSHOT_CELLS, fp)
+			== SNAPSHOT_NPANELS * SNAPSHOT_CELLS;
 }

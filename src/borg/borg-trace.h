@@ -31,7 +31,7 @@
  *
  * File layout (native little-endian):
  *   header:  char magic[4] = "BTRC", uint32 version, uint32 snapshot_bytes,
- *            uint32 rows, uint32 cols, uint32 nstats
+ *            uint32 rows, uint32 cols, uint32 nstats, uint32 npanels
  *   records: uint32 seq, uint32 life, snapshot (see ui-snapshot.h),
  *            uint16 nkeys, uint16 reserved, uint32 queued_direction,
  *            uint32 keys[nkeys]
@@ -40,7 +40,7 @@
  * character was started.  queued_direction is a direction the Borg queued
  * during this decision, supplied only if the game asks for one (0 if none).
  */
-#define BORG_TRACE_VERSION 1
+#define BORG_TRACE_VERSION 2
 
 extern void borg_trace_decision_begin(void);
 extern void borg_trace_decision_end(void);

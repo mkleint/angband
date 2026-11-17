@@ -59,8 +59,8 @@ static void trace_open(void)
 {
 	const char *path = getenv("BORG_TRACE");
 	size_t len;
-	uint32_t hdr[5] = { BORG_TRACE_VERSION, SNAPSHOT_BYTES, SNAPSHOT_ROWS,
-		SNAPSHOT_COLS, SNAPSHOT_NSTATS };
+	uint32_t hdr[6] = { BORG_TRACE_VERSION, SNAPSHOT_BYTES, SNAPSHOT_ROWS,
+		SNAPSHOT_COLS, SNAPSHOT_NSTATS, SNAPSHOT_NPANELS };
 
 	state = TRACE_OFF;
 	if (!path || !*path) return;

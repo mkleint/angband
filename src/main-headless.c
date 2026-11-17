@@ -24,6 +24,10 @@
  * Nothing is drawn and timing delays are skipped, so the game runs as fast
  * as the CPU allows.
  *
+ * Off-screen sub-windows (inventory, equipment, monster list) are created so
+ * that the game keeps them up to date; ui-snapshot.c copies them into the
+ * snapshot's panels.
+ *
  * This work is free software; you can redistribute it and/or modify it
  * under the terms of either:
  *
@@ -40,6 +44,7 @@
 #include "game-world.h"
 #include "main.h"
 #include "option.h"
+#include "ui-display.h"
 #include "ui-snapshot.h"
 #include "ui-term.h"
 
@@ -73,6 +78,28 @@ static int32_t last_turn = -1;
 static int stalled_polls = 0;
 
 static term headless_term;
+static term panel_terms[SNAPSHOT_NPANELS];
+
+/**
+ * Give sub-window i + 1 the flag of panel i.  Done when the game first waits
+ * for a key: textui_init() resets the window flags (without removing their
+ * event handlers) before that.
+ */
+static void ensure_panel_windows(void)
+{
+	uint32_t flags[ANGBAND_TERM_MAX];
+	int i;
+
+	for (i = 0; i < SNAPSHOT_NPANELS; i++) {
+		if (window_flag[i + 1] != ui_snapshot_panel_flags[i]) break;
+	}
+	if (i == SNAPSHOT_NPANELS) return;
+
+	memset(flags, 0, sizeof(flags));
+	for (i = 0; i < SNAPSHOT_NPANELS; i++)
+		flags[i + 1] = ui_snapshot_panel_flags[i];
+	subwindows_set_flags(flags, ANGBAND_TERM_MAX);
+}
 
 /**
  * True if any row of the main screen contains the given ASCII text.
@@ -220,6 +247,8 @@ static errr headless_event(bool wait)
 		return 0;
 	}
 
+	ensure_panel_windows();
+
 	switch (phase) {
 		case PHASE_BIRTH:
 			if (character_dungeon) {
@@ -256,6 +285,11 @@ static errr term_xtra_headless(int n, int v)
 		case TERM_XTRA_DELAY: return 0;
 		default: return 0;
 	}
+}
+
+static errr term_xtra_panel(int n, int v)
+{
+	return 0;
 }
 
 static errr term_curs_headless(int x, int y)
@@ -304,8 +338,19 @@ errr init_headless(int argc, char *argv[])
 	headless_term.curs_hook = term_curs_headless;
 	headless_term.wipe_hook = term_wipe_headless;
 	headless_term.text_hook = term_text_headless;
-	Term_activate(&headless_term);
 	angband_term[0] = &headless_term;
+
+	for (i = 0; i < SNAPSHOT_NPANELS; i++) {
+		term *t = &panel_terms[i];
+
+		term_init(t, SNAPSHOT_COLS, SNAPSHOT_ROWS, 0);
+		t->xtra_hook = term_xtra_panel;
+		t->curs_hook = term_curs_headless;
+		t->wipe_hook = term_wipe_headless;
+		t->text_hook = term_text_headless;
+		angband_term[i + 1] = t;
+	}
+	Term_activate(&headless_term);
 
 	return 0;
 }
