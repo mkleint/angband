@@ -13,6 +13,10 @@
  *             written to stdout and one command line is read from stdin.
  *   -fixed    Create the default character (Human Warrior) instead of a
  *             random one.
+ *   -borgopts Agent mode: set the game options the Borg sets for itself
+ *             (borg_reinit_options()), so an agent cloned from Borg traces
+ *             sees the same screens and command behaviour (e.g. automatic
+ *             pickup, no low-hitpoint warning).
  *
  * Agent frame (native little-endian):
  *   char magic[4] = "AFRM", uint32 seq, snapshot (see ui-snapshot.h)
@@ -71,6 +75,7 @@ static enum headless_phase phase = PHASE_BIRTH;
 static bool borg_mode = false;
 static bool random_birth = true;
 static bool random_sent = false;
+static bool borg_options = false;
 static int setup_waits = 0;
 static int borg_restarts = 0;
 static uint32_t frame_seq = 0;
@@ -195,6 +200,26 @@ static void drive_borg_start(void)
 }
 
 /**
+ * The options borg_reinit_options() sets (options this version lacks are
+ * ignored by option_set()).
+ */
+static void set_borg_options(void)
+{
+	option_set("rogue_like_commands", false);
+	option_set("auto_more", false);
+	option_set("pickup_always", true);
+	option_set("pickup_detail", false);
+	option_set("use_old_target", false);
+	option_set("pickup_inven", true);
+	option_set("show_piles", false);
+	option_set("show_labels", false);
+	option_set("show_flavors", false);
+	option_set("easy_open", false);
+	option_set("easy_alter", false);
+	player->opts.hitpoint_warn = 0;
+}
+
+/**
  * Write one observation frame and apply one command from stdin.
  */
 static void drive_agent(void)
@@ -254,6 +279,7 @@ static errr headless_event(bool wait)
 			if (character_dungeon) {
 				phase = borg_mode ? PHASE_START_BORG : PHASE_AGENT;
 				setup_waits = 0;
+				if (!borg_mode && borg_options) set_borg_options();
 				return headless_event(wait);
 			}
 			drive_birth();
@@ -308,7 +334,7 @@ static errr term_text_headless(int x, int y, int n, int a, const wchar_t *s)
 }
 
 const char help_headless[] =
-	"Headless automation, subopts -borg (Borg plays forever), -fixed (default character)";
+	"Headless automation, subopts -borg (Borg plays forever), -fixed (default character), -borgopts (agent uses the Borg's options)";
 
 errr init_headless(int argc, char *argv[])
 {
@@ -321,6 +347,10 @@ errr init_headless(int argc, char *argv[])
 		}
 		if (streq(argv[i], "-fixed")) {
 			random_birth = false;
+			continue;
+		}
+		if (streq(argv[i], "-borgopts")) {
+			borg_options = true;
 			continue;
 		}
 		fprintf(stderr, "init-headless: bad argument '%s'\n", argv[i]);
