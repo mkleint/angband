@@ -39,8 +39,11 @@
  * "life" increments whenever the game turn goes backwards, i.e. a new
  * character was started.  queued_direction is a direction the Borg queued
  * during this decision, supplied only if the game asks for one (0 if none).
+ *
+ * Version 2 added the inventory, equipment and monster list panels; version 3
+ * the spells panel.
  */
-#define BORG_TRACE_VERSION 2
+#define BORG_TRACE_VERSION 3
 
 extern void borg_trace_decision_begin(void);
 extern void borg_trace_decision_end(void);

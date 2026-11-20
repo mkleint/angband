@@ -30,7 +30,7 @@
  *
  * Off-screen sub-windows (inventory, equipment, monster list) are created so
  * that the game keeps them up to date; ui-snapshot.c copies them into the
- * snapshot's panels.
+ * snapshot's panels (and draws the spells panel itself).
  *
  * This work is free software; you can redistribute it and/or modify it
  * under the terms of either:
@@ -83,7 +83,7 @@ static int32_t last_turn = -1;
 static int stalled_polls = 0;
 
 static term headless_term;
-static term panel_terms[SNAPSHOT_NPANELS];
+static term panel_terms[SNAPSHOT_NWINDOW_PANELS];
 
 /**
  * Give sub-window i + 1 the flag of panel i.  Done when the game first waits
@@ -95,13 +95,13 @@ static void ensure_panel_windows(void)
 	uint32_t flags[ANGBAND_TERM_MAX];
 	int i;
 
-	for (i = 0; i < SNAPSHOT_NPANELS; i++) {
+	for (i = 0; i < SNAPSHOT_NWINDOW_PANELS; i++) {
 		if (window_flag[i + 1] != ui_snapshot_panel_flags[i]) break;
 	}
-	if (i == SNAPSHOT_NPANELS) return;
+	if (i == SNAPSHOT_NWINDOW_PANELS) return;
 
 	memset(flags, 0, sizeof(flags));
-	for (i = 0; i < SNAPSHOT_NPANELS; i++)
+	for (i = 0; i < SNAPSHOT_NWINDOW_PANELS; i++)
 		flags[i + 1] = ui_snapshot_panel_flags[i];
 	subwindows_set_flags(flags, ANGBAND_TERM_MAX);
 }
@@ -370,7 +370,7 @@ errr init_headless(int argc, char *argv[])
 	headless_term.text_hook = term_text_headless;
 	angband_term[0] = &headless_term;
 
-	for (i = 0; i < SNAPSHOT_NPANELS; i++) {
+	for (i = 0; i < SNAPSHOT_NWINDOW_PANELS; i++) {
 		term *t = &panel_terms[i];
 
 		term_init(t, SNAPSHOT_COLS, SNAPSHOT_ROWS, 0);

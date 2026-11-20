@@ -51,18 +51,34 @@ enum {
 };
 
 /**
- * Panels: the contents of sub-windows (same size as the main screen), taken
+ * Panels, each the size of the main screen.
+ *
+ * The first SNAPSHOT_NWINDOW_PANELS are the contents of sub-windows, taken
  * from the first sub-window whose window_flag has ui_snapshot_panel_flags[i].
- * A panel is blank if no such window exists.
+ * Such a panel is blank if no such window exists.
+ *
+ * The spells panel is drawn from the game state (the game has no spell
+ * window): every spell of the player's class in book order, rows 0-23 of
+ * columns 0-39, then of columns 40-79, each entry
+ *   "%d%c%c %-20.20s %2d %3d %3d%% %c"
+ * that is: book number (1-based, class book order), inventory letter of that
+ * book or '-' if it is not carried, spell letter in the book's menu, name,
+ * level, mana, fail rate as if there were enough mana (the mana penalty is
+ * left out; everything else, e.g. a necromancer on a lit grid, is in),
+ * status: L learned, U learned but untried, S learnable now, N level reached
+ * but no new spell slot, F forgotten, - level too high. Colours follow the
+ * game's spell menu. Blank for classes without spells.
  */
 enum {
 	SNAP_PANEL_INVEN = 0,
 	SNAP_PANEL_EQUIP,
 	SNAP_PANEL_MONLIST,
+	SNAPSHOT_NWINDOW_PANELS,
+	SNAP_PANEL_SPELLS = SNAPSHOT_NWINDOW_PANELS,
 	SNAPSHOT_NPANELS
 };
 
-extern const uint32_t ui_snapshot_panel_flags[SNAPSHOT_NPANELS];
+extern const uint32_t ui_snapshot_panel_flags[SNAPSHOT_NWINDOW_PANELS];
 
 /**
  * Serialized (native little-endian, no padding) as:
