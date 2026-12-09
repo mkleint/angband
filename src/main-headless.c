@@ -17,6 +17,9 @@
  *             (borg_reinit_options()), so an agent cloned from Borg traces
  *             sees the same screens and command behaviour (e.g. automatic
  *             pickup, no low-hitpoint warning).
+ *   -seed N   Seed Angband's complex RNG deterministically before init_angband()
+ *             so repeated runs with the same seed start with the exact same
+ *             character, town, stores, and dungeon RNG stream.
  *
  * Agent frame (native little-endian):
  *   char magic[4] = "AFRM", uint32 seq, snapshot (see ui-snapshot.h)
@@ -51,6 +54,7 @@
 #include "ui-display.h"
 #include "ui-snapshot.h"
 #include "ui-term.h"
+#include "z-rand.h"
 
 #ifdef USE_HEADLESS
 
@@ -76,6 +80,8 @@ static bool borg_mode = false;
 static bool random_birth = true;
 static bool random_sent = false;
 static bool borg_options = false;
+static bool has_seed = false;
+static uint32_t rng_seed = 0;
 static int setup_waits = 0;
 static int borg_restarts = 0;
 static uint32_t frame_seq = 0;
@@ -334,7 +340,7 @@ static errr term_text_headless(int x, int y, int n, int a, const wchar_t *s)
 }
 
 const char help_headless[] =
-	"Headless automation, subopts -borg (Borg plays forever), -fixed (default character), -borgopts (agent uses the Borg's options)";
+	"Headless automation, subopts -borg (Borg plays forever), -fixed (default character), -borgopts (agent uses the Borg's options), -seed N (deterministic RNG seed)";
 
 errr init_headless(int argc, char *argv[])
 {
@@ -353,7 +359,24 @@ errr init_headless(int argc, char *argv[])
 			borg_options = true;
 			continue;
 		}
+		if (streq(argv[i], "-seed") && i + 1 < argc) {
+			char *end = NULL;
+			const char *arg = argv[++i];
+			unsigned long s = strtoul(arg, &end, 0);
+
+			if (!arg[0] || !end || *end != '\0')
+				quit_fmt("init-headless: bad -seed '%s'", arg);
+			has_seed = true;
+			rng_seed = (uint32_t)s;
+			continue;
+		}
 		fprintf(stderr, "init-headless: bad argument '%s'\n", argv[i]);
+	}
+
+	if (has_seed) {
+		/* Mark complex RNG active so Rand_init() in init_angband() keeps this seed. */
+		Rand_quick = false;
+		Rand_state_init(rng_seed);
 	}
 
 #ifndef ALLOW_BORG
