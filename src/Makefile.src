@@ -345,6 +345,7 @@ ANGFILES0 = \
 	borg/borg-magic.o \
 	borg/borg-messages-react.o \
 	borg/borg-messages.o \
+	borg/borg-oracle.o \
 	borg/borg-power.o \
 	borg/borg-prepared.o \
 	borg/borg-projection.o \

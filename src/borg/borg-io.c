@@ -23,6 +23,7 @@
 
 #include "../ui-term.h"
 
+#include "borg-oracle.h"
 #include "borg-think.h"
 #include "borg.h"
 
@@ -148,6 +149,14 @@ static void borg_note_internal(bool warning, const char *what)
     int w, h, x, y;
 
     term *old = Term;
+
+    if (borg_oracle_active) {
+        if (strstr(what, "Best Combo") || strstr(what, "Taking off ")
+            || strstr(what, "Wearing ")) {
+            borg.antibounce_count += 10;
+        }
+        return;
+    }
 
     /* Memorize it */
     if (warning) {

@@ -361,6 +361,7 @@ add_library(OurCoreLib OBJECT
         src/borg/borg-magic.c
         src/borg/borg-messages-react.c
         src/borg/borg-messages.c
+        src/borg/borg-oracle.c
         src/borg/borg-power.c
         src/borg/borg-prepared.c
         src/borg/borg-projection.c

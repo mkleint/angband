@@ -33,6 +33,7 @@
 #include "borg-item-use.h"
 #include "borg-item-val.h"
 #include "borg-magic.h"
+#include "borg-oracle.h"
 #include "borg-power.h"
 #include "borg-store.h"
 #include "borg-think.h"
@@ -827,6 +828,22 @@ bool borg_wear_stuff(void)
         /* Cannot wear this item */
         if (slot < 0)
             continue;
+
+        /* In DAgger oracle mode, don't churn plain fuel lights (e.g. swapping a
+         * 4900-turn torch for a 5000-turn torch) while the equipped light still
+         * has plenty of fuel or is an ego/artifact. */
+        if (borg_oracle_active && slot == INVEN_LIGHT
+            && item->tval == TV_LIGHT && !item->ego_idx && !item->art_idx
+            && borg_items[INVEN_LIGHT].iqty
+            && borg_items[INVEN_LIGHT].tval == TV_LIGHT) {
+            bool cur_no_fuel = borg_items[INVEN_LIGHT].art_idx != 0
+                || of_has(borg_items[INVEN_LIGHT].flags, OF_NO_FUEL);
+            bool cur_has_fuel = cur_no_fuel || borg_items[INVEN_LIGHT].timeout >= 500;
+            bool cur_plain = !borg_items[INVEN_LIGHT].ego_idx && !borg_items[INVEN_LIGHT].art_idx;
+            if (cur_has_fuel && (item->sval == sv_light_torch || !cur_plain
+                    || borg_items[INVEN_LIGHT].sval == item->sval))
+                continue;
+        }
 
         /* Do not wear certain items if I am over weight limit.  It induces
          * loops */

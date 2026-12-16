@@ -49,6 +49,7 @@
 #include "borg-light.h"
 #include "borg-magic-play.h"
 #include "borg-magic.h"
+#include "borg-oracle.h"
 #include "borg-prepared.h"
 #include "borg-projection.h"
 #include "borg-recover.h"
@@ -1303,7 +1304,8 @@ bool borg_think_dungeon(void)
     /* redraw the screen if we need to */
     if (borg.status.redraw) {
         borg_note(format("#  Redrawing screen."));
-        do_cmd_redraw();
+        if (!borg_oracle_active)
+            do_cmd_redraw();
         borg.status.redraw = false;
     }
 

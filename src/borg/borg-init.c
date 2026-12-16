@@ -39,6 +39,7 @@
 #include "borg-item-wear.h"
 #include "borg-magic.h"
 #include "borg-messages.h"
+#include "borg-oracle.h"
 #include "borg-power.h"
 #include "borg-store.h"
 #include "borg-update.h"
@@ -495,7 +496,8 @@ void borg_init(void)
 
     /*** Verify system ***/
     /* Redraw everything */
-    do_cmd_redraw();
+    if (!borg_oracle_active)
+        do_cmd_redraw();
 
     /* Message */
     borg_note("Initializing the Borg... (memory)");

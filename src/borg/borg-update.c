@@ -647,6 +647,10 @@ static void borg_fear_grid(int y, int x, int k)
     if (borg.morgoth_position || borg.status.anti_summon)
         return;
 
+    /* Guard against stale/predicted coords outside smaller Angband 4.2 caves */
+    if (!square_in_bounds(cave, loc(x, y)))
+        return;
+
     /* Do not add fear in a vault -- Cheating the cave info */
     if (square_isvault(cave, loc(x, y)))
         return;
@@ -725,6 +729,10 @@ static void borg_fear_regional(
     const char *who, int y, int x, int k, bool seen_guy) /* 8-8 , had been uint */
 {
     int x0, y0, x1, x2, y1, y2;
+
+    /* Guard against stale/predicted coords outside smaller Angband 4.2 caves */
+    if (!square_in_bounds(cave, loc(x, y)))
+        return;
 
     /* Do not add fear in a vault -- Cheating the cave info */
     if (square_isvault(cave, loc(x, y)))

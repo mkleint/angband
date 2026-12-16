@@ -56,6 +56,10 @@
 #include "ui-term.h"
 #include "z-rand.h"
 
+#ifdef ALLOW_BORG
+#include "borg/borg-oracle.h"
+#endif
+
 #ifdef USE_HEADLESS
 
 enum headless_phase {
@@ -212,7 +216,10 @@ static void drive_borg_start(void)
 static void set_borg_options(void)
 {
 	option_set("rogue_like_commands", false);
-	option_set("auto_more", false);
+	/* Keep auto_more on in agent mode: AngbandEnv pushes multi-key sequences
+	 * at once, and auto_more=false lets msg_flush()/anykey() eat keys mid-command
+	 * (e.g. eating 'b' out of "{<item>borg ignore<Enter>d<item>"). */
+	option_set("auto_more", true);
 	option_set("pickup_always", true);
 	option_set("pickup_detail", false);
 	option_set("use_old_target", false);
@@ -227,6 +234,8 @@ static void set_borg_options(void)
 
 /**
  * Write one observation frame and apply one command from stdin.
+ * Optional "oracle" queries before the command reply with an "ORCL" binary
+ * frame without advancing game state.
  */
 static void drive_agent(void)
 {
@@ -241,25 +250,58 @@ static void drive_agent(void)
 	fflush(stdout);
 	frame_seq++;
 
-	if (!fgets(line, sizeof(line), stdin)) quit(NULL);
-	line[strcspn(line, "\r\n")] = '\0';
+	for (;;) {
+		if (!fgets(line, sizeof(line), stdin)) quit(NULL);
+		line[strcspn(line, "\r\n")] = '\0';
 
-	if (prefix(line, "key ")) {
-		char *tok = strtok(line + 4, " ");
-
-		while (tok) {
-			long code = strtol(tok, NULL, 10);
-
-			if (code > 0) push((keycode_t)code);
-			tok = strtok(NULL, " ");
+		if (streq(line, "oracle") || streq(line, "oracle_reset")) {
+			bool reset_burst = streq(line, "oracle_reset");
+			uint16_t status = 2; /* SKIP */
+			uint16_t nkeys = 0;
+			uint32_t qdir32 = 0;
+			uint32_t keys32[64];
+#ifdef ALLOW_BORG
+			keycode_t keys[BORG_ORACLE_MAX_KEYS];
+			keycode_t qdir = 0;
+			int n = 0, i;
+			enum borg_oracle_status st = borg_oracle_query(
+				reset_burst, keys, BORG_ORACLE_MAX_KEYS, &n, &qdir);
+			status = (uint16_t)st;
+			if (n > 0 && n <= 64) {
+				nkeys = (uint16_t)n;
+				for (i = 0; i < n; i++) keys32[i] = (uint32_t)keys[i];
+			}
+			qdir32 = (uint32_t)qdir;
+#endif
+			fwrite("ORCL", 1, 4, stdout);
+			fwrite(&status, 2, 1, stdout);
+			fwrite(&nkeys, 2, 1, stdout);
+			fwrite(&qdir32, 4, 1, stdout);
+			if (nkeys > 0) fwrite(keys32, 4, nkeys, stdout);
+			fflush(stdout);
+			continue;
 		}
-	} else if (prefix(line, "text ")) {
-		for (rest = line + 5; *rest; rest++)
-			push((keycode_t)(unsigned char)*rest);
-	} else if (streq(line, "quit")) {
-		quit(NULL);
-	} else {
-		fprintf(stderr, "headless: unknown command '%s'\n", line);
+
+		if (prefix(line, "key ")) {
+			char *tok = strtok(line + 4, " ");
+
+			while (tok) {
+				long code = strtol(tok, NULL, 10);
+
+				if (code > 0) push((keycode_t)code);
+				tok = strtok(NULL, " ");
+			}
+			break;
+		} else if (prefix(line, "text ")) {
+			for (rest = line + 5; *rest; rest++)
+				push((keycode_t)(unsigned char)*rest);
+			break;
+		} else if (streq(line, "quit")) {
+			quit(NULL);
+		} else {
+			fprintf(stderr, "headless: unknown command '%s'\n", line);
+			break;
+		}
 	}
 }
 
@@ -277,6 +319,14 @@ static errr headless_event(bool wait)
 		}
 		return 0;
 	}
+
+#ifdef ALLOW_BORG
+	/* Never emit a recursive AFRM frame while answering an oracle query. */
+	if (borg_oracle_active) {
+		push(' ');
+		return 0;
+	}
+#endif
 
 	ensure_panel_windows();
 
