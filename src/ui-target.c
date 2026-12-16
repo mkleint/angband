@@ -700,10 +700,19 @@ static bool aux_trap(struct chunk *c, struct player *p,
 	char out_val[TARGET_OUT_VAL_SIZE];
 	const char *lphrase3;
 
-	if (!square_isvisibletrap(p->cave, auxst->grid)) return false;
-
 	/* A trap */
 	trap = square(p->cave, auxst->grid)->trap;
+	while (1) {
+		if (!trap) {
+			return false;
+		}
+		if (!trap->timeout && (trf_has(trap->flags, TRF_TRAP)
+				|| trf_has(trap->flags, TRF_GLYPH)
+				|| trf_has(trap->flags, TRF_WEB))) {
+			break;
+		}
+		trap = trap->next;
+	}
 
 	/* Not boring */
 	auxst->boring = false;
@@ -1291,9 +1300,6 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
 	/* Cancel target */
 	target_set_monster(0);
 
-	/* Prevent animations */
-	disallow_animations();
-
 	/* Calculate the window location for the help prompt */
 	Term_get_size(&wid, &hgt);
 	help_prompt_loc = hgt - 1;
@@ -1653,9 +1659,6 @@ bool target_set_interactive(int mode, int x, int y, bool allow_pathfinding)
 
 	mem_free(path_attr);
 	mem_free(path_char);
-
-	/* Allow animations again */
-	allow_animations();
 
 	return target_is_set();
 }

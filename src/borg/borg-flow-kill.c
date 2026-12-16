@@ -104,6 +104,21 @@ const char *borg_race_name(int r_idx)
 }
 
 /*
+ * Estimate a monster's percentage of hit points from its health bar,
+ * rounded the way the game draws the bar (ui-display.c).
+ */
+static int borg_estimate_percentage_of_hp(const struct monster *m_ptr)
+{
+    int pct;
+
+    if (!m_ptr->maxhp)
+        return 100;
+
+    pct = 100L * m_ptr->hp / MAX(m_ptr->maxhp, 1);
+    return (pct < 10) ? 10 : (pct < 90) ? (pct / 10 + 1) * 10 : 100;
+}
+
+/*
  * Update a "new" monster
  */
 static void borg_update_kill_new(int i)
@@ -138,15 +153,10 @@ static void borg_update_kill_new(int i)
      * Kill->power is used a lot in borg_danger,
      * for calculating damage from breath attacks.
      */
-    if (m_ptr->maxhp) {
-        /* Cheat the "percent" of health */
-        pct = 100L * m_ptr->hp / ((m_ptr->maxhp > 1) ? m_ptr->maxhp : 1);
-    } else {
-        pct = 100;
-    }
-
     /* Compute estimated HP based on number of * in monster health bar */
-    kill->power  = (m_ptr->maxhp * pct) / 100;
+    pct          = borg_estimate_percentage_of_hp(m_ptr);
+    kill->cur_hp  = (m_ptr->maxhp * pct) / 100;
+    kill->power  = kill->cur_hp + 1;
     kill->injury = 100 - pct;
 
     /* Extract the Level*/
@@ -271,15 +281,10 @@ static void borg_update_kill_old(int i)
      * for calculating damage from breath attacks.
      */
 
-    if (m_ptr->maxhp) {
-        /* Cheat the "percent" of health */
-        pct = 100L * m_ptr->hp / ((m_ptr->maxhp > 1) ? m_ptr->maxhp : 1);
-    } else {
-        pct = 100;
-    }
-
     /* Compute estimated HP based on number of * in monster health bar */
-    kill->power  = (m_ptr->maxhp * pct) / 100;
+    pct          = borg_estimate_percentage_of_hp(m_ptr);
+    kill->cur_hp = (m_ptr->maxhp * pct) / 100;
+    kill->power  = kill->cur_hp + 1;
     kill->injury = 100 - pct;
 
     /* Is it sleeping */
@@ -782,7 +787,7 @@ static int borg_new_kill(unsigned int r_idx, int y, int x)
     /* Note (r_info[kill->r_idx].name)*/
     borg_note(format(
         "# Creating a monster '%s' at (%d,%d), HP: %d, Index: %d",
-        borg_race_name(kill->r_idx), kill->pos.y, kill->pos.x, kill->power,
+        borg_race_name(kill->r_idx), kill->pos.y, kill->pos.x, kill->cur_hp,
         kill->r_idx));
 
     /* Recalculate danger */
@@ -1655,7 +1660,6 @@ bool borg_flow_kill(bool viewable, int nearness)
 
     bool borg_in_hall = false;
     int  hall_y, hall_x, hall_walls = 0;
-    bool skip_monster = false;
 
     borg_grid *ag;
 
@@ -1732,6 +1736,7 @@ bool borg_flow_kill(bool viewable, int nearness)
         int        x9   = kill->pos.x;
         int        y9   = kill->pos.y;
         int        ax, ay, d;
+        bool       skip_monster = false;
 
         /* Skip dead monsters */
         if (!kill->r_idx)
@@ -1809,9 +1814,30 @@ bool borg_flow_kill(bool viewable, int nearness)
                 continue;
         }
 
-        /* Avoid getting surrounded */
+        /* Avoid getting surrounded: if we are in a hall we want the
+         * monster to be in a hall also.
+         *
+         *  ########################
+         *  ############      S  ###
+         *  #         @'     SSS ###
+         *  # ##########       SS###
+         *  # #        #       Ss###
+         *  # #        ###### ######
+         *  # #             # #
+         * Currently, we would like the borg to avoid
+         * flowing to a situation like the one above.
+         * We would like him to stay in the hall and
+         * attack from a distance.  One problem is the
+         * lower case 's' in the corner, He will show
+         * up as being in a corner, and the borg may
+         * flow to it.  Let's hope that is a rare case.
+         *
+         * The borg might flow to the 'dark' south exit
+         * of the room.  This would be dangerous for
+         * him as well.
+         */
         if (borg_in_hall && (rf_has(r_info[kill->r_idx].flags, RF_GROUP_AI))) {
-            /* check to see if monster is in a hall, */
+            hall_walls = 0;
             for (hall_x = -1; hall_x <= 1; hall_x++) {
                 for (hall_y = -1; hall_y <= 1; hall_y++) {
                     if (!square_in_bounds_fully(
@@ -1825,36 +1851,15 @@ bool borg_flow_kill(bool viewable, int nearness)
                             && (ag->feat <= FEAT_PERM))) {
                         hall_walls++;
                     }
-
-                    /* we want the monster to be in a hall also
-                     *
-                     *  ########################
-                     *  ############      S  ###
-                     *  #         @'     SSS ###
-                     *  # ##########       SS###
-                     *  # #        #       Ss###
-                     *  # #        ###### ######
-                     *  # #             # #
-                     * Currently, we would like the borg to avoid
-                     * flowing to a situation like the one above.
-                     * We would like him to stay in the hall and
-                     * attack from a distance.  One problem is the
-                     * lower case 's' in the corner, He will show
-                     * up as being in a corner, and the borg may
-                     * flow to it.  Let's hope that is a rare case.
-                     *
-                     * The borg might flow to the 'dark' south exit
-                     * of the room.  This would be dangerous for
-                     * him as well.
-                     */
-                    /* add 'em up */
-                    if (hall_walls < 4) {
-                        /* This monster is not in a hallway.
-                         * It may not be safe to fight.
-                         */
-                        skip_monster = true;
-                    }
                 }
+            }
+
+            /* add 'em up */
+            if (hall_walls < 4) {
+                /* This monster is not in a hallway.
+                 * It may not be safe to fight.
+                 */
+                skip_monster = true;
             }
         }
 
@@ -2863,7 +2868,7 @@ void borg_near_monster_type(int dist)
  * Good Idea on two levels:
  * 1.  We are the right class, we got some good ranged weapons
  * 2.  The possible landing grids are ok.
- * Almost a copy of the borg_caution_phase above.
+ * Almost a copy of the borg_safe_to_phase in borg-escape.c.
  * The emergency is the number of dangerous grids out of 100
  * that we tolerate.  If we have 80, then we accept the risk
  * of landing on a grid that is 80% likely to be bad.  A low
@@ -2948,7 +2953,7 @@ bool borg_shoot_scoot_safe(int emergency, int turns, int b_p)
         if ((ag->kill && kill->awake) && !(rf_has(r_ptr->flags, RF_NEVER_MOVE))
             && !(rf_has(r_ptr->flags, RF_PASS_WALL))
             && !(rf_has(r_ptr->flags, RF_KILL_WALL))
-            && (kill->power >= borg.trait[BI_CLEVEL])) {
+            && (kill->cur_hp >= borg.trait[BI_CLEVEL])) {
             /* Spell casters shoot at everything */
             if (borg_spell_okay(MAGIC_MISSILE)) {
                 adjacent_monster = true;

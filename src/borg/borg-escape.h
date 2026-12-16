@@ -1,4 +1,6 @@
 /**
+ * \file borg-escape.h
+ * \brief Declarations for how the borg runs away
  *
  * Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
  * Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
@@ -43,7 +45,7 @@ extern bool borg_caution_teleport(int emergency, int turns);
 /*
  * Help determine if "Phase Door" seems like a good idea
  */
-extern bool borg_caution_phase(int emergency, int turns);
+extern bool borg_safe_to_phase(int emergency, int turns);
 
 /*
  * special teleports

@@ -1,4 +1,6 @@
 /**
+ * \file borg-flow-kill.h
+ * \brief Declarations for moving the borg towards a kill (monster)
  *
  * Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
  * Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
@@ -58,12 +60,13 @@ struct borg_kill {
     uint8_t      moves; /* Estimates moves */
     uint8_t      ranged_attack; /* qty of ranged attacks */
     uint8_t      spell[RSF_MAX]; /* spell flag for monster spells */
-    int16_t      power; /* Estimated hit-points */
+    int16_t      cur_hp; /* Estimated hit-points */
+    int16_t      power;  /* damage needed to kill */
     int16_t      injury; /* Percent wounded */
-    int16_t      other; /* Estimated something */
-    int16_t      level; /* Monsters Level */
+    int16_t      other;  /* Estimated something */
+    int16_t      level;  /* Monsters Level */
     uint32_t     spell_flags[RF_MAX]; /* Monster race spell flags preloaded */
-    borg_time    when; /* When last seen */
+    borg_time    when;  /* When last seen */
     int16_t      m_idx; /* Game's index */
 };
 

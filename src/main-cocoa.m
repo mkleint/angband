@@ -188,7 +188,7 @@ static void get_tile_multipliers_from_fraction(const graphics_mode *gm,
     *tile_mult_w = MAX(1, MIN(255, *tile_mult_w));
     *tile_mult_h = (int) floor((frac * gm->cell_height)
         / (cellh * 1000.0) + 0.5);
-    *tile_mult_h = MAX(1, MIN(255, *tile_mult_w));
+    *tile_mult_h = MAX(1, MIN(255, *tile_mult_h));
 }
 
 static int get_tile_fraction_from_size(const graphics_mode *gm,
@@ -2895,6 +2895,7 @@ static int compare_nsrect_yorigin_greater(const void *ap, const void *bp)
 		     nsctx:(NSGraphicsContext*)nsctx ctx:(CGContextRef)ctx
 		 grafWidth:(int)graf_width grafHeight:(int)graf_height
 	       overdrawRow:(int)overdraw_row overdrawMax:(int)overdraw_max
+		 fillIndex:(int*)p_alast
 {
     /* Save the compositing mode since it is modified below. */
     NSCompositingOperation op = nsctx.compositingOperation;
@@ -2985,11 +2986,21 @@ static int compare_nsrect_yorigin_greater(const void *ap, const void *bp)
 	}
 
 	/*
-	 * Draw the background.  For a double-height tile, this is only the
-	 * the lower half.
+	 * Fill first then draw the background.  For a double-height tile,
+	 * this is only the the lower half.  Filling would not be necessary
+	 * if all background tiles are completely opaque (would then switch to
+	 * NSCompositeCopy for drawing the background), but at least some
+	 * are not (the feat:NONE tiles in Gervais', Nomad's and Shockbolt's
+	 * tile sets are completely transparent).
 	 */
+	if (*p_alast != COLOUR_DARK) {
+	    *p_alast = COLOUR_DARK;
+	    set_color_for_index(*p_alast);
+	}
+	NSRectFill(destinationRect);
 	draw_image_tile(
-	    nsctx, ctx, pict_image, bckRect, destinationRect, NSCompositeCopy);
+	    nsctx, ctx, pict_image, bckRect, destinationRect,
+	    NSCompositeSourceOver);
 	if (dbl_height_bck && is_first_piece) {
 	    /* Combine upper half with previously drawn row. */
 	    if (simple_upper) {
@@ -3327,7 +3338,8 @@ static int compare_nsrect_yorigin_greater(const void *ap, const void *bp)
 		    [self renderTileRunInRow:irow col0:icol col1:jcol
 			  nsctx:nsctx ctx:ctx
 			  grafWidth:graf_width grafHeight:graf_height
-			  overdrawRow:overdraw_row overdrawMax:overdraw_max];
+			  overdrawRow:overdraw_row overdrawMax:overdraw_max
+			  fillIndex:&alast];
 		    icol = jcol;
 		} else {
 		    /*
@@ -4592,7 +4604,31 @@ static errr Term_curs_cocoa(int x, int y)
      * inefficiency seems unavoidable.
      */
     [angbandContext.changes markChangedAtColumn:x row:y];
+    /*
+     * If what is under the cursor is the upper half of a double-height tile,
+     * mark the grid on the next row changed as well to trigger redrawing of
+     * that upper half.
+     */
+    if (use_graphics && current_graphics_mode->overdrawRow
+            && x >= angbandContext.firstTileCol
+            && y >= angbandContext.firstTileRow
+            && y + 1 < angbandContext.rows) {
+        const struct TerminalCell *pcell =
+            [angbandContext.contents getCellAtColumn:x row:y + 1];
 
+        if (pcell->form == TERM_CELL_TILE) {
+            int dbl_height_bck = pcell->v.ti.bckRow
+                >= current_graphics_mode->overdrawRow && pcell->v.ti.bckRow
+                <= current_graphics_mode->overdrawMax;
+            int dbl_height_fgd = pcell->v.ti.fgdRow
+                >= current_graphics_mode->overdrawRow && pcell->v.ti.fgdRow
+                <= current_graphics_mode->overdrawMax;
+
+            if (dbl_height_bck || dbl_height_fgd) {
+                [angbandContext.changes markChangedAtColumn:x row:y + 1];
+            }
+        }
+    }
     /* Success */
     return 0;
 }
@@ -4608,7 +4644,37 @@ static errr Term_bigcurs_cocoa(int x, int y)
 
     [angbandContext.contents setCursorAtColumn:x row:y width:w height:h];
     [angbandContext.changes markChangedBlockAtColumn:x row:y width:w height:h];
+    /*
+     * If what is under the cursor is the upper half of a double-height tile,
+     * mark the grids for the same element on the next row changed as well to
+     * trigger redrawing of that upper half.
+     */
+    if (use_graphics && current_graphics_mode->overdrawRow
+            && x >= angbandContext.firstTileCol
+            && y >= angbandContext.firstTileRow
+            && y + tile_height < angbandContext.rows) {
+        const struct TerminalCell *pcell =
+            [angbandContext.contents getCellAtColumn:x row:y + tile_height];
 
+        if (pcell->form == TERM_CELL_TILE) {
+            int dbl_height_bck = pcell->v.ti.bckRow
+                >= current_graphics_mode->overdrawRow && pcell->v.ti.bckRow
+                <= current_graphics_mode->overdrawMax;
+            int dbl_height_fgd = pcell->v.ti.fgdRow
+                >= current_graphics_mode->overdrawRow && pcell->v.ti.fgdRow
+                <= current_graphics_mode->overdrawMax;
+
+            if (dbl_height_bck || dbl_height_fgd) {
+                /*
+                 * In the big tile case, only need to redraw a portion (the
+                 * upper left corner is convenient) to get a full redraw of
+                 * the upper half.
+                 */
+                [angbandContext.changes markChangedAtColumn:x
+                    row:y + tile_height];
+            }
+        }
+    }
     /* Success */
     return 0;
 }
@@ -5306,7 +5372,7 @@ static NSString* get_lib_directory(void)
 	alert.messageText = @"MissingResources";
 	alert.informativeText = [NSString stringWithFormat:@"%@ %@",
 		@VERSION_NAME,
-		@"was unable to find required resources and must quit. Please report a bug on the Angband forums."];
+		@"was unable to find required resources and must quit. Please report a bug on GitHub or the Angband forums."];
 	[alert addButtonWithTitle:@"Quit"];
 	[alert runModal];
 	exit(0);

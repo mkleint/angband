@@ -301,8 +301,8 @@ add_library(OurCoreLib OBJECT
         src/ui-store.c
         src/ui-target.c
         src/ui-term.c
-        src/ui-visuals.c
         src/ui-wizard.c
+        src/visuals.c
         src/wiz-debug.c
         src/wiz-spoil.c
         src/wiz-stats.c
@@ -903,6 +903,7 @@ set(ANGBAND_TEST_CASE_SOURCES
     parse/pain.c
     parse/parse.c
     parse/partrap.c
+    parse/pctrap.c
     parse/pit.c
     parse/pprop.c
     parse/proj.c

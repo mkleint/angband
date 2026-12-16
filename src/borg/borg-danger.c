@@ -607,7 +607,7 @@ static int borg_danger_spell(
         return 0;
 
     /* Extract hit-points */
-    hp = kill->power;
+    hp = kill->cur_hp;
 
     /* Analyze the spells */
     for (q = 0; q < kill->ranged_attack; q++) {
@@ -2349,8 +2349,9 @@ int borg_danger_one_kill(
         fake_speed = (borg.near.unique ? 120 : 125);
 
     /* Consider the character haste and slow monster spells */
-    if (borg.temp.fast)
+    if (borg.fake.fast)
         fake_speed += 10;
+
     if (borg_slow_spell)
         monster_speed -= 10;
 
@@ -2391,7 +2392,7 @@ int borg_danger_one_kill(
      * So we make sure the monster is at least as fast as us.
      * But the monster is allowed to be faster than us.
      */
-    if (q <= 10)
+    if (q < 10)
         q = 10;
 
     /** Danger from physical attacks **/
@@ -2478,9 +2479,8 @@ int borg_danger_one_kill(
     }
     if (borg_crush_spell) {
         /* Either it dies or it doesn't.  For it to die it must have less */
-        /* than 4x the borgs leve in hp and be in view.  */
-        /* So power(total hp) times (100-injury(percent injured)) divided by 100 */
-        if ((kill->power * (100 - kill->injury)) / 100 < borg.trait[BI_CLEVEL] * 4) {
+        /* than 4x the borgs level in hp and be in view.  */
+        if (kill->cur_hp < borg.trait[BI_CLEVEL] * 4) {
             borg_grid *ag = &borg_grids[y9][x9];
             if (ag->info & BORG_VIEW && borg_cave_floor_grid(ag))
                 v1 = 0;
@@ -2737,12 +2737,11 @@ int borg_danger_one_kill(
 
     if (borg_crush_spell) {
         /* Either it dies or it doesn't.  For it to die it must have less */
-        /* than 4x the borgs leve in hp and be in view.  */
-        /* So power(total hp) times (100 - injury(percent injured)) divided by 100 */
-        if ((kill->power * (100 - kill->injury)) / 100 < borg.trait[BI_CLEVEL] * 4) {
+        /* than 4x the borgs level in hp and be in view.  */
+        if (kill->cur_hp < borg.trait[BI_CLEVEL] * 4) {
             borg_grid* ag = &borg_grids[y9][x9];
             if (ag->info & BORG_VIEW && borg_cave_floor_grid(ag))
-                v1 = 0;
+                v2 = 0;
         }
     }
 

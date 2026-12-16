@@ -179,9 +179,17 @@ static SDL_bool handle_simple_menu_key(struct sdlpui_dialog *d,
 	c = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_KEY);
 
 	/* Relay to the control with focus.  if it handles it we're done. */
-	if (c && c->ftb->handle_key && (*c->ftb->handle_key)(c, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+	if (c) {
+		if (sdlpui_is_disabled(c)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_KEY, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c->ftb->handle_key
+				&& (*c->ftb->handle_key)(c, d, w, e)) {
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	SDL_assert(d->type_code == SDLPUI_DIALOG_SIMPLE_MENU && d->priv);
@@ -757,25 +765,29 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
 		if (p->vertical) {
 			p->controls[i].rect.x = 0;
 			p->controls[i].rect.y = work;
-			work += ch;
 			if (p->controls[i].ftb->resize) {
 				(*p->controls[i].ftb->resize)(&p->controls[i],
 					d, w, width, ch);
+				SDL_assert(p->controls[i].rect.x == 0);
+				SDL_assert(p->controls[i].rect.y == work);
 			} else {
 				p->controls[i].rect.w = width;
 				p->controls[i].rect.h = ch;
 			}
+			work += ch;
 		} else {
 			p->controls[i].rect.x = work;
 			p->controls[i].rect.y = 0;
-			work += cw;
 			if (p->controls[i].ftb->resize) {
 				(*p->controls[i].ftb->resize)(&p->controls[i],
 					d, w, cw, height);
+				SDL_assert(p->controls[i].rect.x == work);
+				SDL_assert(p->controls[i].rect.y == 0);
 			} else {
 				p->controls[i].rect.w = cw;
 				p->controls[i].rect.h = height;
 			}
+			work += cw;
 		}
 	}
 
@@ -814,6 +826,8 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
 			if (p->controls[i].ftb->resize) {
 				(*p->controls[i].ftb->resize)(&p->controls[i],
 					d, w, width, ch);
+				SDL_assert(p->controls[i].rect.x == 0);
+				SDL_assert(p->controls[i].rect.y == work);
 			} else {
 				p->controls[i].rect.w = width;
 				p->controls[i].rect.h = ch;
@@ -825,6 +839,8 @@ static void resize_simple_menu(struct sdlpui_dialog *d, struct sdlpui_window *w,
 			if (p->controls[i].ftb->resize) {
 				(*p->controls[i].ftb->resize)(&p->controls[i],
 					d, w, cw, height);
+				SDL_assert(p->controls[i].rect.x == work);
+				SDL_assert(p->controls[i].rect.y == 0);
 			} else {
 				p->controls[i].rect.w = cw;
 				p->controls[i].rect.h = height;
@@ -932,6 +948,9 @@ static void cleanup_simple_menu(struct sdlpui_dialog *d)
 
 	SDL_assert(d->type_code == SDLPUI_DIALOG_SIMPLE_MENU && d->priv);
 	p = d->priv;
+	d->ftb = NULL;
+	d->priv = NULL;
+	d->type_code = 0;
 
 	for (i = 0; i < p->number; ++i) {
 		if (p->controls[i].ftb->cleanup) {
@@ -1040,28 +1059,32 @@ static void resize_simple_info(struct sdlpui_dialog *d, struct sdlpui_window *w,
 	for (i = 0; i < psi->number; ++i) {
 		(*psi->labels[i].ftb->query_natural_size)(&psi->labels[i],
 			d, w, &cw, &ch);
+		psi->labels[i].rect.x = 0;
+		psi->labels[i].rect.y = y;
 		if (psi->labels[i].ftb->resize) {
 			(*psi->labels[i].ftb->resize)(&psi->labels[i], d, w,
 				width, ch);
+			SDL_assert(psi->labels[i].rect.x == 0);
+			SDL_assert(psi->labels[i].rect.y == y);
 		} else {
 			psi->labels[i].rect.w = width;
 			psi->labels[i].rect.h = ch;
 		}
-		psi->labels[i].rect.x = 0;
-		psi->labels[i].rect.y = y;
 		y += ch;
 	}
 	(*psi->button.ftb->query_natural_size)(&psi->button, d, w, &cw, &ch);
-	if (psi->button.ftb->resize) {
-		(*psi->button.ftb->resize)(&psi->button, d, w, cw, ch);
-	} else {
-		psi->button.rect.w = cw;
-		psi->button.rect.h = ch;
-	}
 	SDL_assert(width >= cw);
 	psi->button.rect.x = (width - cw) / 2;
 	SDL_assert(y < height - ch);
 	psi->button.rect.y = height - ch;
+	if (psi->button.ftb->resize) {
+		(*psi->button.ftb->resize)(&psi->button, d, w, cw, ch);
+		SDL_assert(psi->button.rect.x == (width - cw) / 2);
+		SDL_assert(psi->button.rect.y == height - ch);
+	} else {
+		psi->button.rect.w = cw;
+		psi->button.rect.h = ch;
+	}
 	d->rect.w = width;
 	d->rect.h = height;
 }
@@ -1117,6 +1140,9 @@ static void cleanup_simple_info(struct sdlpui_dialog *d)
 
 	SDL_assert(d->type_code == SDLPUI_DIALOG_SIMPLE_INFO && d->priv);
 	id = d->priv;
+	d->ftb = NULL;
+	d->priv = NULL;
+	d->type_code = 0;
 
 	for (i = 0; i < id->number; ++i) {
 		if (id->labels[i].ftb->cleanup) {
@@ -1717,10 +1743,17 @@ SDL_bool sdlpui_dialog_handle_key(struct sdlpui_dialog *d,
 
 	/* Relay to the control with focus.  If it handles it, we are done. */
 	c_key = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_KEY);
-	if (c_key && c_key->ftb->handle_key
-			&& (*c_key->ftb->handle_key)(c_key, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+	if (c_key) {
+		if (sdlpui_is_disabled(c_key)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_KEY, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c_key->ftb->handle_key
+				&& (*c_key->ftb->handle_key)(c_key, d, w, e)) {
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	mods = sdlpui_get_interesting_keymods();
@@ -1796,10 +1829,18 @@ SDL_bool sdlpui_dialog_handle_textin(struct sdlpui_dialog *d,
 
 	/* Relay to the control with focus.  If it handles it, we are done. */
 	c_key = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_KEY);
-	if (c_key && c_key->ftb->handle_textin
-			&& (*c_key->ftb->handle_textin)(c_key, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+	if (c_key) {
+		if (sdlpui_is_disabled(c_key)) {
+			sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_KEY, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c_key->ftb->handle_textin
+				&& (*c_key->ftb->handle_textin)(
+				c_key, d, w, e)) {
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	sdlpui_end_focus_transaction();
@@ -1827,10 +1868,18 @@ SDL_bool sdlpui_dialog_handle_textedit(struct sdlpui_dialog *d,
 
 	/* Relay to the control with focus.  If it handles it, we are done. */
 	c_key = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_KEY);
-	if (c_key && c_key->ftb->handle_textedit
-			&& (*c_key->ftb->handle_textedit)(c_key, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+	if (c_key) {
+		if (sdlpui_is_disabled(c_key)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_KEY, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c_key->ftb->handle_textedit
+				&& (*c_key->ftb->handle_textedit)(
+				c_key, d, w, e)) {
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	sdlpui_end_focus_transaction();
@@ -1874,11 +1923,16 @@ SDL_bool sdlpui_dialog_handle_mouseclick(struct sdlpui_dialog *d,
 	}
 
 	/* Relay to the control with focus.  If it handles it, we are done. */
-	if (c_mouse && c_mouse->ftb->handle_mouseclick
-			&& (*c_mouse->ftb->handle_mouseclick)(
+	if (c_mouse) {
+		if (sdlpui_is_disabled(c_mouse)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_MOUSE, SDL_FALSE, SDL_TRUE);
+		} else if (c_mouse->ftb->handle_mouseclick
+				&& (*c_mouse->ftb->handle_mouseclick)(
 				c_mouse, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	sdlpui_end_focus_transaction();
@@ -1907,11 +1961,18 @@ SDL_bool sdlpui_dialog_handle_mousemove(struct sdlpui_dialog *d,
 
 	/* Relay to the control with focus.  If it handles it, we are done. */
 	c_mouse = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_MOUSE);
-	if (c_mouse && c_mouse->ftb->handle_mousemove
-			&& (*c_mouse->ftb->handle_mousemove)(
+	if (c_mouse) {
+		if (sdlpui_is_disabled(c_mouse)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_MOUSE, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c_mouse->ftb->handle_mousemove
+				&& (*c_mouse->ftb->handle_mousemove)(
 				c_mouse, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	/* If not allowed to change focus, swallow the event. */
@@ -1962,11 +2023,18 @@ SDL_bool sdlpui_dialog_handle_mousewheel(struct sdlpui_dialog *d,
 
 	/* Relay to the control with focus.  If it handles it, we're done. */
 	c_mouse = sdlpui_get_control_with_focus(SDLPUI_ACTION_HINT_MOUSE);
-	if (c_mouse && c_mouse->ftb->handle_mousewheel
-			&& (*c_mouse->ftb->handle_mousewheel)(
+	if (c_mouse) {
+		if (sdlpui_is_disabled(c_mouse)) {
+			(void)sdlpui_change_focus(NULL, 0, d, w,
+				SDLPUI_ACTION_HINT_MOUSE, SDL_FALSE, SDL_TRUE);
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		} else if (c_mouse->ftb->handle_mousewheel
+				&& (*c_mouse->ftb->handle_mousewheel)(
 				c_mouse, d, w, e)) {
-		sdlpui_end_focus_transaction();
-		return SDL_TRUE;
+			sdlpui_end_focus_transaction();
+			return SDL_TRUE;
+		}
 	}
 
 	sdlpui_end_focus_transaction();

@@ -14,7 +14,7 @@ jobs:
         id: install_depend
         run: |
           sudo apt-get update
-          sudo apt-get install make dosbox-x
+          sudo apt-get install make dosbox-x xvfb
 
       - name: Clone Project
         uses: actions/checkout@v6
@@ -34,12 +34,12 @@ jobs:
         run: |
           projname=$(cd src && make -f Makefile.ibm print-project-name | sed -En 's/^our-project-name=//p')
           mkdir dosroot
-          wget --no-verbose https://sandmann.dotster.com/cwsdpmi/csdpmi7b.zip
+          wget --no-verbose https://www.ibiblio.org/pub/micro/pc-stuff/freedos/files/util/system/cwsdpmi/csdpmi7b.zip
           unzip csdpmi7b.zip -d dosroot
           unzip $projname.zip -d dosroot
 
       - name: DOS runtime smoke test
-        timeout-minutes: 2
+        timeout-minutes: 3
         run: |
           projname=$(cd src && make -f Makefile.ibm print-project-name | sed -En 's/^our-project-name=//p')
           exename=$(cd src && make -f Makefile.ibm print-executable-name | sed -En 's/^our-executable-name=//p' | tr "[:lower:]" "[:upper:]")
@@ -58,15 +58,17 @@ jobs:
           cd $projname
           echo "Queue keys to create DOSUSER and exit" >> ..\OUT.LOG
           addkey p500 Enter @ Enter
-          addkey p10000 ^ x
-          addkey p11000 Enter Enter
+          addkey p13000 ^ x
+          addkey p14000 Enter Enter
           echo "Run $exename" >> ..\OUT.LOG
           $exename >> ..\OUT.LOG
           echo "$exename finished" >> ..\OUT.LOG
           EOF
 
           rm -f dosbox.log dosroot/OUT.LOG dosroot/$projname/lib/save/DOSUSER
-          dosbox-x -debug -conf dosbox.conf -nogui -exit > dosbox.log 2>&1
+          echo "Run dosbox-x with xvfb-run" >> dosroot/OUT.LOG
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+                dosbox-x -debug -conf dosbox.conf -nogui -exit > dosbox.log 2>&1
 
           echo "=== Save Directory ==="
           ls -l dosroot/$projname/lib/save || echo "(save directory not found)"

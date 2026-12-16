@@ -68,7 +68,7 @@
 #include "trap.h"
 #include "ui-entry.h"
 #include "ui-entry-init.h"
-#include "ui-visuals.h"
+#include "visuals.h"
 
 bool play_again = false;
 
@@ -697,6 +697,8 @@ static enum parser_error parse_constants_player(struct parser *p) {
 		z->start_gold = value;
 	else if (streq(label, "food-value"))
 		z->food_value = value;
+	else if (streq(label, "lore-cast-threshold"))
+		z->lore_cast_threshold = value;
 	else
 		return PARSE_ERROR_UNDEFINED_DIRECTIVE;
 
@@ -4510,13 +4512,11 @@ extern struct init_module player_module;
 extern struct init_module store_module;
 extern struct init_module messages_module;
 extern struct init_module options_module;
-extern struct init_module ui_player_module;
-extern struct init_module ui_equip_cmp_module;
 
 static struct init_module *modules[] = {
 	&z_quark_module,
 	&messages_module,
-	&ui_visuals_module, /* This needs to load before monsters and objects. */
+	&visuals_module, /* This needs to load before monsters and objects. */
 	&arrays_module,
 	&player_module,
 	&generate_module,
@@ -4526,8 +4526,6 @@ static struct init_module *modules[] = {
 	&mon_make_module,
 	&store_module,
 	&options_module,
-	&ui_player_module,
-	&ui_equip_cmp_module,
 	NULL
 };
 

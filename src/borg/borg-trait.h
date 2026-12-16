@@ -1,4 +1,7 @@
 /**
+ * \file borg-trait.h
+ * \brief Declarations for tracking the properties of the character
+ *
  * Copyright (c) 1997 Ben Harrison, James E. Wilson, Robert A. Koeneke
  * Copyright (c) 2007-9 Andi Sidwell, Chris Carr, Ed Graham, Erik Osheim
  *
@@ -270,11 +273,16 @@ enum {
     BI_WK_DEMON,
     BI_WK_DRAGON,
     BI_W_IMPACT,
-    BI_WB_ACID,
-    BI_WB_ELEC,
-    BI_WB_FIRE,
-    BI_WB_COLD,
-    BI_WB_POIS,
+    BI_WB_ACID2,
+    BI_WB_ELEC2,
+    BI_WB_FIRE2,
+    BI_WB_COLD2,
+    BI_WB_POIS2,
+    BI_WB_ACID3,
+    BI_WB_ELEC3,
+    BI_WB_FIRE3,
+    BI_WB_COLD3,
+    BI_WB_POIS3,
     BI_APHASE,
     BI_ATELEPORT,
     BI_AESCAPE,

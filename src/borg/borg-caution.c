@@ -325,11 +325,11 @@ static bool borg_heal(int danger)
 
     /* if we are fighting a unique increase the odds of healing */
     if (borg.near.unique)
-        chance -= 10;
+        chance += 10;
 
     /* if danger is close to the hp and healing will help, do it */
     if (danger >= borg.trait[BI_CURHP] && danger < borg.trait[BI_MAXHP])
-        chance -= 75;
+        chance += 75;
     else {
         if (borg.trait[BI_CLASS] != CLASS_PRIEST
             && borg.trait[BI_CLASS] != CLASS_PALADIN)
@@ -338,7 +338,7 @@ static bool borg_heal(int danger)
 
     /* Risky Borgs are less likely to heal in the fight */
     if (borg_cfg[BORG_PLAYS_RISKY])
-        chance += 5;
+        chance -= 5;
 
     if (((pct_down <= 15 && chance < 98)
             || (pct_down >= 16 && pct_down <= 25 && chance < 95)
@@ -1030,9 +1030,10 @@ bool borg_caution(void)
         }
     }
 
-    /* If I am waiting for recall,  & safe, then stay put. */
+    /* If I am waiting for recall, & safe, and not taking damage, stay put. */
     if (borg.goal.recalling && borg_check_rest(borg.c.y, borg.c.x)
-        && borg.trait[BI_CDEPTH] && !borg.trait[BI_ISHUNGRY]) {
+        && borg.trait[BI_CDEPTH] && !borg.trait[BI_ISHUNGRY]
+        && !borg.trait[BI_ISPOISONED] && !borg.trait[BI_ISCUT]) {
         /* rest here until lift off */
         borg_note("# Resting for Recall.");
         borg_keypress('R');
@@ -1046,6 +1047,10 @@ bool borg_caution(void)
 
         return true;
     }
+
+    /* Waiting for recall but not resting: the heal is skipped when fleeing */
+    if (borg.goal.fleeing && borg.goal.recalling && borg_heal(pos_danger))
+        return true;
 
     /* If I am waiting for recall in town */
     if (borg.goal.recalling && borg.goal.recalling <= (borg_game_ratio * 2)
@@ -1990,7 +1995,7 @@ bool borg_caution(void)
             return true;
         }
 
-        if (borg_caution_phase(50, 1)
+        if (borg_safe_to_phase(50, 1)
             && (borg_read_scroll(sv_scroll_phase_door)
                 || borg_spell_fail(PHASE_DOOR, 30)
                 || borg_spell_fail(PORTAL, 30)

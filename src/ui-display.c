@@ -56,7 +56,7 @@
 #include "ui-prefs.h"
 #include "ui-store.h"
 #include "ui-term.h"
-#include "ui-visuals.h"
+#include "visuals.h"
 #include "wizard.h"
 
 /**
@@ -1179,24 +1179,34 @@ static int longest_terrain_name(void)
 }
 
 /**
- * Prints player trap (if any) or terrain
+ * Prints trap/glyph/web (if any) or terrain
  */
 static size_t prt_terrain(int row, int col)
 {
-	struct feature *feat = square_feat(player->cave, player->grid);
 	struct trap *trap = square_trap(player->cave, player->grid);
 	char buf[30];
 	uint8_t attr;
 
-	if (feat->mimic) {
-		feat = feat->mimic;
-	}
-	if (trap && square_isknown(cave, player->grid)) {
-		my_strcpy(buf, trap->kind->name, sizeof(buf));
-		attr = trap->kind->d_attr;
-	} else {
-		my_strcpy(buf, feat->name, sizeof(buf));
-		attr = feat->d_attr;
+	while (1) {
+		if (!trap) {
+			struct feature *feat =
+				square_feat(player->cave, player->grid);
+
+			if (feat->mimic) {
+				feat = feat->mimic;
+			}
+			my_strcpy(buf, feat->name, sizeof(buf));
+			attr = feat->d_attr;
+			break;
+		}
+		if (!trap->timeout && (trf_has(trap->flags, TRF_TRAP)
+				|| trf_has(trap->flags, TRF_GLYPH)
+				|| trf_has(trap->flags, TRF_WEB))) {
+			my_strcpy(buf, trap->kind->name, sizeof(buf));
+			attr = trap->kind->d_attr;
+			break;
+		}
+		trap = trap->next;
 	}
 	my_strcap(buf);
 	c_put_str(attr, format("%s ", buf), row, col);
@@ -1420,12 +1430,20 @@ static void update_maps(game_event_type type, game_event_data *data, void *user)
 	player->upkeep->redraw |= (PR_REFRESH_MAP);
 }
 
+static void hack_map(game_event_type type, game_event_data *data, void *user)
+{
+	assert(type == EVENT_HACK_MAP);
+	(void)user;
+	print_rel(data->hack_map.c, data->hack_map.a, data->hack_map.y,
+		data->hack_map.x);
+}
+
 /**
  * ------------------------------------------------------------------------
  * Animations.
  * ------------------------------------------------------------------------ */
 
-static bool animations_allowed = true;
+static bool animations_allowed = false;
 /**
  * A counter to select the step color from the flicker table.
  */
@@ -1474,7 +1492,10 @@ static void do_animation(void)
 }
 
 /**
- * Set animations to allowed
+ * Set animations to allowed.
+ *
+ * Animations start out off and should only be enabled when useful.  For
+ * example, when the game is awaiting a player's command in the dungeon.
  */
 void allow_animations(void)
 {
@@ -1482,7 +1503,10 @@ void allow_animations(void)
 }
 
 /**
- * Set animations to disallowed
+ * Set animations to disallowed.
+ *
+ * Animations start out off and should only be enabled when useful.  For
+ * example, when the game is awaiting a player's command in the dungeon.
  */
 void disallow_animations(void)
 {
@@ -1504,8 +1528,6 @@ static void animate(game_event_type type, game_event_data *data, void *user)
 void idle_update(void)
 {
 	if (!animations_allowed) return;
-	if (msg_flag) return;
-	if (!character_dungeon) return;
 	if (!OPT(player, animate_flicker) || (use_graphics != GRAPHICS_NONE))
 		return;
 
@@ -2778,6 +2800,9 @@ static void ui_enter_world(game_event_type type, game_event_data *data,
 	/* Allow the player to cheat death, if appropriate */
 	event_add_handler(EVENT_CHEAT_DEATH, cheat_death, NULL);
 
+	/* Allow the debugging commands to change the appearance of the map */
+	event_add_handler(EVENT_HACK_MAP, hack_map, NULL);
+
 	/* Decrease "icky" depth */
 	screen_save_depth--;
 }
@@ -2846,6 +2871,9 @@ static void ui_leave_world(game_event_type type, game_event_data *data,
 
 	/* If we've gone into a store, we need to know how to leave */
 	event_add_handler(EVENT_LEAVE_STORE, leave_store, NULL);
+
+	/* Allow the debugging commands to change the appearance of the map */
+	event_remove_handler(EVENT_HACK_MAP, hack_map, NULL);
 
 	/* Increase "icky" depth */
 	screen_save_depth++;
