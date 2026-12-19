@@ -3090,5 +3090,5 @@ depgen:
 ./ui-snapshot.o: ui-snapshot.c ui-snapshot.h ui-term.h ui-menu.h player-spell.h cave.h cmd-core.h init.h
 ./main-headless.o: main-headless.c ui-snapshot.h ui-display.h ui-term.h borg/borg-oracle.h
 ./borg/borg-trace.o: borg/borg-trace.c borg/borg-trace.h ui-snapshot.h
-./borg/borg-oracle.o: borg/borg-oracle.c borg/borg-oracle.h borg/borg.h borg/borg-flow-kill.h borg/borg-flow-take.h borg/borg-init.h borg/borg-io.h borg/borg-messages.h borg/borg-think.h borg/borg-trait.h
+./borg/borg-oracle.o: borg/borg-oracle.c borg/borg-oracle.h player-timed.h borg/borg.h borg/borg-flow-kill.h borg/borg-flow-take.h borg/borg-init.h borg/borg-io.h borg/borg-messages.h borg/borg-think.h borg/borg-trait.h
 ./borg/borg-item-wear.o: borg/borg-oracle.h

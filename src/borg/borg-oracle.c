@@ -22,6 +22,7 @@
 #include "../game-world.h"
 #include "../option.h"
 #include "../player.h"
+#include "../player-timed.h"
 #include "../ui-input.h"
 #include "../ui-term.h"
 #include "../z-rand.h"
@@ -129,9 +130,25 @@ enum borg_oracle_status borg_oracle_query(
 
 	Term_locate(&cursor.x, &cursor.y);
 	borg_notice_player();
+	/*
+	 * Sync timed flags that borg_notice_player() only sets on and relies on
+	 * borg-messages.c to clear; in oracle mode the student may advance turns
+	 * past expiration without the Borg seeing the wear-off message.
+	 */
+	borg.temp.prot_from_evil = (player->timed[TMD_PROTEVIL] != 0);
+	borg.temp.fast           = (player->timed[TMD_FAST] != 0);
+	borg.temp.sprint         = (player->timed[TMD_SPRINT] != 0);
+	borg.temp.terror         = (player->timed[TMD_TERROR] != 0);
+	borg.temp.stone_skin     = (player->timed[TMD_STONESKIN] != 0);
+	borg.temp.slow           = (player->timed[TMD_SLOW] != 0);
+	borg.fake.fast           = false;
+	if (!player->timed[TMD_SINVIS]) {
+		borg.see_inv = 0;
+	}
 	borg_flush();
 	borg.status.cancel = false;
 	borg.status.save = false;
+	borg.status.failure = false;
 	borg.targeting = false;
 	if (borg.trait[BI_CDEPTH] >= 1) {
 		borg.in_shop = false;
