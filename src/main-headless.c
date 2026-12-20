@@ -48,9 +48,14 @@
  */
 
 #include "angband.h"
+#include "cave.h"
 #include "game-world.h"
+#include "init.h"
 #include "main.h"
+#include "monster.h"
+#include "obj-knowledge.h"
 #include "option.h"
+#include "player.h"
 #include "ui-display.h"
 #include "ui-snapshot.h"
 #include "ui-term.h"
@@ -233,9 +238,118 @@ static void set_borg_options(void)
 }
 
 /**
+ * Write a fixed 54-byte read-only "TLMT" binary telemetry frame for Phase 4B
+ * RL scoring without mutating game state, RNG, or the screen.
+ */
+static void write_telemetry_frame(void)
+{
+	uint16_t uniques_killed = 0;
+	uint16_t max_unique_depth = 0;
+	uint32_t unique_depth_sum = 0;
+	int16_t res_level[13];
+	uint32_t prot_flags = 0;
+	int16_t speed = 0;
+	int16_t num_blows = 0;
+	int16_t ac = 0;
+	int16_t cur_light = 0;
+	uint16_t known_runes = 0;
+	int8_t lf_danger = -1;
+	int8_t lf_stuff = -1;
+	int i;
+
+	memset(res_level, 0, sizeof(res_level));
+
+	if (character_dungeon && player) {
+		if (r_info && z_info) {
+			for (i = 1; i < z_info->r_max; i++) {
+				const struct monster_race *race = &r_info[i];
+				if (rf_has(race->flags, RF_UNIQUE) && race->max_num == 0) {
+					uniques_killed++;
+					if ((uint16_t)race->level > max_unique_depth) {
+						max_unique_depth = (uint16_t)race->level;
+					}
+					unique_depth_sum += (uint32_t)race->level;
+				}
+			}
+		}
+
+		for (i = 0; i < 13 && i < ELEM_MAX; i++) {
+			res_level[i] = (int16_t)player->state.el_info[i].res_level;
+		}
+
+		if (of_has(player->state.flags, OF_FREE_ACT))    prot_flags |= (1u << 0);
+		if (of_has(player->state.flags, OF_SEE_INVIS))   prot_flags |= (1u << 1);
+		if (of_has(player->state.flags, OF_PROT_CONF))   prot_flags |= (1u << 2);
+		if (of_has(player->state.flags, OF_PROT_BLIND))  prot_flags |= (1u << 3);
+		if (of_has(player->state.flags, OF_PROT_FEAR))   prot_flags |= (1u << 4);
+		if (of_has(player->state.flags, OF_PROT_STUN))   prot_flags |= (1u << 5);
+		if (of_has(player->state.flags, OF_HOLD_LIFE))   prot_flags |= (1u << 6);
+		if (of_has(player->state.flags, OF_TELEPATHY))   prot_flags |= (1u << 7);
+		if (of_has(player->state.flags, OF_SLOW_DIGEST)) prot_flags |= (1u << 8);
+		if (of_has(player->state.flags, OF_REGEN))       prot_flags |= (1u << 9);
+		if (of_has(player->state.flags, OF_NO_FUEL))     prot_flags |= (1u << 10);
+		if (of_has(player->state.flags, OF_SUST_STR))    prot_flags |= (1u << 11);
+		if (of_has(player->state.flags, OF_SUST_INT))    prot_flags |= (1u << 12);
+		if (of_has(player->state.flags, OF_SUST_WIS))    prot_flags |= (1u << 13);
+		if (of_has(player->state.flags, OF_SUST_DEX))    prot_flags |= (1u << 14);
+		if (of_has(player->state.flags, OF_SUST_CON))    prot_flags |= (1u << 15);
+		if (of_has(player->state.flags, OF_FEATHER))     prot_flags |= (1u << 16);
+		if (of_has(player->state.flags, OF_TRAP_IMMUNE)) prot_flags |= (1u << 17);
+		if (player->state.heavy_wield)                   prot_flags |= (1u << 18);
+		if (player->state.cumber_armor)                  prot_flags |= (1u << 19);
+
+		speed = (int16_t)(player->state.speed - 110);
+		num_blows = (int16_t)player->state.num_blows;
+		ac = (int16_t)(player->state.ac + player->state.to_a);
+		cur_light = (int16_t)player->state.cur_light;
+
+		{
+			int rmax = max_runes();
+			for (i = 0; i < rmax; i++) {
+				if (player_knows_rune(player, (size_t)i)) {
+					known_runes++;
+				}
+			}
+		}
+
+		if (player->depth > 0 && cave && OPT(player, birth_feelings)) {
+			uint16_t obj_feeling = cave->feeling / 10;
+			uint16_t mon_feeling = cave->feeling - (10 * obj_feeling);
+			if (mon_feeling >= 1 && mon_feeling <= 9) {
+				lf_danger = (int8_t)(10 - mon_feeling);
+			}
+			if (z_info && cave->feeling_squares >= z_info->feeling_need) {
+				if (obj_feeling == 0) {
+					lf_stuff = 0;
+				} else if (obj_feeling == 1) {
+					lf_stuff = 10; /* '$' special feeling */
+				} else if (obj_feeling <= 10) {
+					lf_stuff = (int8_t)(11 - obj_feeling);
+				}
+			}
+		}
+	}
+
+	fwrite("TLMT", 1, 4, stdout);
+	fwrite(&uniques_killed, 2, 1, stdout);
+	fwrite(&max_unique_depth, 2, 1, stdout);
+	fwrite(&unique_depth_sum, 4, 1, stdout);
+	fwrite(res_level, 2, 13, stdout);
+	fwrite(&prot_flags, 4, 1, stdout);
+	fwrite(&speed, 2, 1, stdout);
+	fwrite(&num_blows, 2, 1, stdout);
+	fwrite(&ac, 2, 1, stdout);
+	fwrite(&cur_light, 2, 1, stdout);
+	fwrite(&known_runes, 2, 1, stdout);
+	fwrite(&lf_danger, 1, 1, stdout);
+	fwrite(&lf_stuff, 1, 1, stdout);
+	fflush(stdout);
+}
+
+/**
  * Write one observation frame and apply one command from stdin.
- * Optional "oracle" queries before the command reply with an "ORCL" binary
- * frame without advancing game state.
+ * Optional "oracle" or "telemetry" queries before the command reply with an
+ * "ORCL" / "TLMT" binary frame without advancing game state.
  */
 static void drive_agent(void)
 {
@@ -253,6 +367,11 @@ static void drive_agent(void)
 	for (;;) {
 		if (!fgets(line, sizeof(line), stdin)) quit(NULL);
 		line[strcspn(line, "\r\n")] = '\0';
+
+		if (streq(line, "telemetry")) {
+			write_telemetry_frame();
+			continue;
+		}
 
 		if (streq(line, "oracle") || streq(line, "oracle_reset")) {
 			bool reset_burst = streq(line, "oracle_reset");

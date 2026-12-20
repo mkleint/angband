@@ -3088,7 +3088,7 @@ depgen:
 ./z-util.o: z-util.c z-util.h h-basic.h
 ./z-virt.o: z-virt.c z-virt.h h-basic.h z-util.h
 ./ui-snapshot.o: ui-snapshot.c ui-snapshot.h ui-term.h ui-menu.h player-spell.h cave.h cmd-core.h init.h
-./main-headless.o: main-headless.c ui-snapshot.h ui-display.h ui-term.h borg/borg-oracle.h
+./main-headless.o: main-headless.c cave.h init.h monster.h obj-knowledge.h player.h ui-snapshot.h ui-display.h ui-term.h borg/borg-oracle.h
 ./borg/borg-trace.o: borg/borg-trace.c borg/borg-trace.h ui-snapshot.h
 ./borg/borg-oracle.o: borg/borg-oracle.c borg/borg-oracle.h player-timed.h borg/borg.h borg/borg-flow-kill.h borg/borg-flow-take.h borg/borg-init.h borg/borg-io.h borg/borg-messages.h borg/borg-think.h borg/borg-trait.h
 ./borg/borg-item-wear.o: borg/borg-oracle.h
